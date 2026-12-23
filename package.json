@@ -1,0 +1,45 @@
+{
+  "name": "pi-local-models",
+  "version": "0.1.0",
+  "description": "Local LLM lifecycle manager and auto-detector for the Pi coding agent (VRAM exclusivity, on-demand start/stop, running-model autoselect).",
+  "type": "module",
+  "main": "src/index.ts",
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "keywords": [
+    "pi",
+    "pi-package",
+    "pi-extension",
+    "local-llm",
+    "llama.cpp",
+    "strata",
+    "vram"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rzph/pi-local-models.git"
+  },
+  "homepage": "https://github.com/rzph/pi-local-models#readme",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "files": [
+    "src/",
+    "schemas/",
+    "skills/",
+    "examples/",
+    "README.md",
+    "LICENSE"
+  ]
+}

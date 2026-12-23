@@ -1,0 +1,55 @@
+{
+  "$schema": "../schemas/local-models.schema.json",
+  "$comment": "Example configuration for an 8 GB VRAM GPU running two mutually exclusive local backends (Strata and a custom llama.cpp launcher script).",
+  "autoselect": {
+    "enabled": true,
+    "onReasons": ["startup", "new"],
+    "preferReadyOverStarting": true
+  },
+  "discovery": {
+    "enabled": false,
+    "ports": [8080, 8081, 1234, 11434, 8000, 30000]
+  },
+  "servers": [
+    {
+      "id": "strata",
+      "provider": "strata",
+      "adapter": "strata-runtime",
+      "vramGroup": "gpu0",
+      "exclusive": true,
+      "stopOnExit": false,
+      "cooldownMs": 2000,
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "strataStartWaitSeconds": 540,
+      "strataStopWaitSeconds": 45,
+      "launchFallbacks": {
+        "launch-qwen4-q4_k_s-256k": [
+          "launch",
+          "--preset",
+          "Qwen4 Q4_K_S 256K",
+          "--no-tui",
+          "--yes",
+          "--restart"
+        ]
+      }
+    },
+    {
+      "id": "dory",
+      "provider": "dory",
+      "adapter": "command",
+      "models": ["dory2.0-4b-q6_k"],
+      "vramGroup": "gpu0",
+      "exclusive": true,
+      "stopOnExit": false,
+      "cooldownMs": 2000,
+      "baseUrl": "http://127.0.0.1:8081/v1",
+      "probeUrl": "http://127.0.0.1:8081/health",
+      "commands": {
+        "start": ["~/llama.cpp-dory/dory-server.sh", "start"],
+        "stop": ["~/llama.cpp-dory/dory-server.sh", "stop"],
+        "status": ["~/llama.cpp-dory/dory-server.sh", "status"]
+      },
+      "statusRunningPattern": "running"
+    }
+  ]
+}

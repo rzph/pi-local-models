@@ -1,0 +1,61 @@
+{
+  "$schema": "../schemas/local-models.schema.json",
+  "$comment": "Example configuration for managed foreground llama-server and vLLM sharing a single GPU, with automatic shutdown on Pi exit.",
+  "autoselect": {
+    "enabled": true,
+    "onReasons": ["startup", "new"],
+    "preferReadyOverStarting": true
+  },
+  "servers": [
+    {
+      "id": "llamacpp",
+      "provider": "llamacpp",
+      "adapter": "command",
+      "vramGroup": "gpu0",
+      "exclusive": true,
+      "stopOnExit": true,
+      "cooldownMs": 2000,
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "probeUrl": "http://127.0.0.1:8080/health",
+      "registerProvider": true,
+      "start": {
+        "command": "llama-server",
+        "args": [
+          "-m",
+          "~/models/my-model.gguf",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "8080",
+          "-ngl",
+          "999",
+          "--ctx-size",
+          "65536"
+        ]
+      }
+    },
+    {
+      "id": "vllm",
+      "provider": "vllm",
+      "adapter": "command",
+      "vramGroup": "gpu0",
+      "exclusive": true,
+      "stopOnExit": true,
+      "cooldownMs": 3000,
+      "baseUrl": "http://127.0.0.1:8000/v1",
+      "probeUrl": "http://127.0.0.1:8000/v1/models",
+      "registerProvider": true,
+      "start": {
+        "command": "vllm",
+        "args": ["serve", "Qwen/Qwen3-8B", "--port", "8000"]
+      }
+    },
+    {
+      "id": "lan-box",
+      "provider": "lan-llm",
+      "adapter": "http",
+      "baseUrl": "http://192.168.1.50:8080/v1",
+      "registerProvider": true
+    }
+  ]
+}

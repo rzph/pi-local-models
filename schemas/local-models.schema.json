@@ -1,0 +1,361 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/rzph/pi-local-models/main/schemas/local-models.schema.json",
+  "title": "pi-local-models configuration",
+  "description": "Declarative configuration for local LLM server lifecycle, VRAM exclusivity, live discovery, and running-model auto-selection in Pi.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional JSON Schema reference."
+    },
+    "$comment": {
+      "type": "string",
+      "description": "Optional human-readable comment."
+    },
+    "extendsGlobal": {
+      "type": "boolean",
+      "default": false,
+      "description": "When used in a trusted project-local .pi/local-models.json, merge on top of ~/.pi/agent/local-models.json instead of replacing it."
+    },
+    "lockFile": {
+      "type": "string",
+      "description": "Cross-process lock file path used to serialize VRAM transitions. Supports ~ and $ENV expansion."
+    },
+    "stateDir": {
+      "type": "string",
+      "description": "Directory for managed daemon PID files, logs, and default lock file."
+    },
+    "lockTimeoutMs": {
+      "type": "integer",
+      "minimum": 1000,
+      "default": 660000,
+      "description": "Maximum time (ms) to wait to acquire the VRAM lock."
+    },
+    "lockStaleMs": {
+      "type": "integer",
+      "minimum": 5000,
+      "default": 900000,
+      "description": "Age (ms) after which a lock file is treated as stale if PID inspection is inconclusive."
+    },
+    "cooldownMs": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 2000,
+      "description": "Default wait time (ms) after stopping a conflicting server so the GPU driver releases VRAM."
+    },
+    "autoselect": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Automatically switch fresh Pi sessions to whichever local model is already loaded in VRAM.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "onReasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["startup", "new", "resume", "fork", "reload"]
+          },
+          "default": ["startup", "new"],
+          "description": "session_start reasons that trigger auto-selection."
+        },
+        "preferReadyOverStarting": {
+          "type": "boolean",
+          "default": true,
+          "description": "Prefer ready/running models over models still in the starting phase."
+        },
+        "logFile": {
+          "type": "string",
+          "description": "Optional log file path recording auto-select switches. Set to empty string \"\" to disable logging."
+        }
+      }
+    },
+    "discovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Localhost HTTP port scanning for unmanaged OpenAI-compatible servers. Never scans the filesystem.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Defaults to true when `servers` is empty (zero-config mode), false otherwise."
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "default": [8080, 8081, 1234, 11434, 8000, 30000]
+        },
+        "host": {
+          "type": "string",
+          "default": "127.0.0.1"
+        },
+        "scanLan": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also probe reachable LAN neighbors from the system ARP table."
+        },
+        "scanTailscale": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also probe online Tailscale peers via `tailscale status --json`."
+        },
+        "extraHosts": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Additional explicit hosts (IPs, hostnames, or host:port) to scan."
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 50,
+          "default": 800
+        },
+        "registerProviders": {
+          "type": "boolean",
+          "default": true
+        },
+        "providerPrefix": {
+          "type": "string",
+          "default": "local"
+        }
+      }
+    },
+    "syncContextWindow": {
+      "type": "boolean",
+      "default": true,
+      "description": "Re-check live contextWindow from local servers before agent turns and update if changed."
+    },
+    "servers": {
+      "type": "array",
+      "description": "Configured local or remote LLM server backends.",
+      "items": {
+        "$ref": "#/$defs/server"
+      }
+    }
+  },
+  "$defs": {
+    "server": {
+      "type": "object",
+      "required": ["id", "provider", "adapter"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique identifier for this server entry."
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Pi provider name (matching models.json or registered dynamically)."
+        },
+        "adapter": {
+          "type": "string",
+          "enum": ["strata-runtime", "command", "http"],
+          "description": "Backend driver: strata-runtime (Strata CLI), command (local script or managed binary), or http (probe-only unmanaged endpoint)."
+        },
+        "models": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Optional Pi model IDs served by this entry. Omit to match any model under `provider`."
+        },
+        "vramGroup": {
+          "type": "string",
+          "description": "Shared GPU group name (e.g. 'gpu0'). Servers in the same group with exclusive=true cannot run together."
+        },
+        "exclusive": {
+          "type": "boolean",
+          "description": "Stop other servers in the same vramGroup (and sibling Strata profiles) before starting. Defaults to true when vramGroup is set."
+        },
+        "stopOnExit": {
+          "type": "boolean",
+          "default": false,
+          "description": "On Pi quit, stop this server only if THIS Pi process started it."
+        },
+        "stopOnDeselect": {
+          "type": "boolean",
+          "default": false,
+          "description": "Stop immediately on model_select instead of lazily on before_agent_start."
+        },
+        "cooldownMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Override global cooldownMs after stopping conflicting servers."
+        },
+        "baseUrl": {
+          "type": "string",
+          "description": "OpenAI-compatible base URL (e.g. http://127.0.0.1:8080/v1)."
+        },
+        "probeUrl": {
+          "type": "string",
+          "description": "Explicit readiness probe URL (e.g. http://127.0.0.1:8081/health or /v1/models)."
+        },
+        "apiKey": {
+          "type": "string",
+          "default": "local"
+        },
+        "startTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "default": 600000
+        },
+        "stopTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "default": 60000
+        },
+        "probeTimeoutMs": {
+          "type": "integer",
+          "minimum": 100,
+          "default": 5000
+        },
+        "registerProvider": {
+          "type": "boolean",
+          "default": false,
+          "description": "Dynamically register this server's probed models as a Pi provider. Keep false if already declared in models.json."
+        },
+        "syncContextWindow": {
+          "type": "boolean",
+          "description": "Override global syncContextWindow for this server."
+        },
+        "priority": {
+          "type": "integer",
+          "description": "Auto-select priority (lower = preferred). Defaults to array order."
+        },
+        "unloadCommand": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Command to unload the model from VRAM without killing an externally managed daemon (works on both `http` and `command` adapters)."
+        },
+        "unloadCwd": {
+          "type": "string",
+          "description": "Working directory for `unloadCommand`."
+        },
+        "unloadEnv": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Extra environment variables for `unloadCommand`."
+        },
+        "defaultContextWindow": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "defaultMaxTokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "strataBin": {
+          "type": "string",
+          "description": "[strata-runtime] Path to strata executable (default: STRATA_BIN env or 'strata')."
+        },
+        "strataStartWaitSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 540,
+          "description": "[strata-runtime] Value passed to `strata runtime start --wait`."
+        },
+        "strataStopWaitSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 45,
+          "description": "[strata-runtime] Value passed to `strata runtime stop --wait`."
+        },
+        "launchFallbacks": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1
+          },
+          "description": "[strata-runtime] Map of profile name -> `strata` CLI args used if the profile is not yet registered."
+        },
+        "commands": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start"],
+          "description": "[command] Lifecycle script mode (e.g. a launcher script supporting start/stop/status).",
+          "properties": {
+            "start": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            },
+            "stop": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            },
+            "status": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            },
+            "cwd": { "type": "string" },
+            "env": {
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            }
+          }
+        },
+        "start": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command"],
+          "description": "[command] Managed foreground daemon mode (spawned in detached process group with PID file).",
+          "properties": {
+            "command": { "type": "string", "minLength": 1 },
+            "args": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "cwd": { "type": "string" },
+            "env": {
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            }
+          }
+        },
+        "statusRunningPattern": {
+          "type": "string",
+          "description": "[command] Case-insensitive regex matched against `commands.status` stdout when exit code is 0."
+        },
+        "pidFile": {
+          "type": "string",
+          "description": "[command] Custom PID file path for managed foreground daemons."
+        },
+        "logFile": {
+          "type": "string",
+          "description": "[command] Custom log file path for managed foreground daemons."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "adapter": { "const": "command" } } },
+          "then": {
+            "oneOf": [
+              { "required": ["commands"] },
+              { "required": ["start"] }
+            ]
+          }
+        },
+        {
+          "if": { "properties": { "adapter": { "const": "http" } } },
+          "then": {
+            "anyOf": [
+              { "required": ["baseUrl"] },
+              { "required": ["probeUrl"] }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
